@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>AI Voice Chat - Mobile Optimized</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#121212">
+    
+    <style>
+        :root {
+            --bg-color: #121212;
+            --chat-bg: #1e1e1e;
+            --primary-color: #3b82f6;
+            --primary-hover: #2563eb;
+            --stop-color: #ef4444;
+            --stop-hover: #dc2626;
+            --user-msg: #3b82f6;
+            --ai-msg: #2d2d2d;
+            --system-msg: #059669;
+            --text-main: #ffffff;
+            --text-muted: #a1a1aa;
+            --error-color: #ef4444;
+            --modal-bg: rgba(0, 0, 0, 0.85);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent; /* Removes blue tap highlight on mobile */
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            /* Mobile fix for address bar */
+            height: 100vh;
+            height: 100dvh; 
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            overscroll-behavior: none; /* Prevents pull-to-refresh on mobile */
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: calc(1rem + env(safe-area-inset-top)) 1.5rem 1rem 1.5rem;
+            background-color: var(--chat-bg);
+            border-bottom: 1px solid #333;
+            font-weight: 600;
+            font-size: 1.1rem;
+            letter-spacing: 0.5px;
+            flex-shrink: 0;
+            z-index: 10;
+        }
+
+        #settings-btn {
+            background: none;
+            border: none;
+            color: var(--text-main);
+            font-size: 1.5rem;
+            cursor: pointer;
+            transition: transform 0.2s;
+            padding: 0.5rem;
+            margin: -0.5rem; /* Extends touch target */
+            touch-action: manipulation;
+        }
+
+        #settings-btn:active {
+            transform: rotate(45deg) scale(0.9);
+        }
+
+        #chat-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            scroll-behavior: smooth;
+            -webkit-overflow-scrolling: touch; /* Smooth scrolling on iOS */
+        }
+
+        .message-wrapper {
+            display: flex;
+            width: 100%;
+            animation: slideUp 0.3s ease-out;
+        }
+
+        .message-wrapper.user { justify-content: flex-end; }
+        .message-wrapper.ai { justify-content: flex-start; }
+        .message-wrapper.system { justify-content: center; }
+
+        .message {
+            max-width: 92%; /* Wider for mobile */
+            padding: 0.85rem 1.1rem;
+            border-radius: 1.2rem;
+            line-height: 1.5;
+            word-wrap: break-word;
+            white-space: pre-wrap;
+            font-size: 1rem;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        .message.user {
+            background-color: var(--user-msg);
+            color: white;
+            border-bottom-right-radius: 0.25rem;
+        }
+
+        .message.ai {
+            background-color: var(--ai-msg);
+            color: white;
+            border-bottom-left-radius: 0.25rem;
+        }
+        
+        .message.system {
+            background-color: transparent;
+            color: var(--system-msg);
+            border: 1px solid var(--system-msg);
+            font-size: 0.85rem;
+            text-align: center;
+            border-radius: 2rem;
+            padding: 0.5rem 1rem;
+            box-shadow: none;
+        }
+
+        .message.error {
+            background-color: transparent;
+            color: var(--error-color);
+            border: 1px solid var(--error-color);
+            text-align: center;
+            margin: 0 auto;
+            font-size: 0.9rem;
+            box-shadow: none;
+        }
+
+        .interim-text {
+            opacity: 0.6;
+            font-style: italic;
+        }
+
+        #controls {
+            background-color: var(--chat-bg);
+            padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)) 1rem; /* iPhone notch support */
+            border-top: 1px solid #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.75rem;
+            flex-shrink: 0;
+            box-shadow: 0 -4px 10px rgba(0,0,0,0.3);
+        }
+
+        #status {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: 600;
+        }
+
+        .status-listening { color: #10b981 !important; }
+        .status-processing { color: #f59e0b !important; }
+        .status-nlu { color: #8b5cf6 !important; }
+
+        #speak-btn {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 2rem;
+            padding: 1.2rem 2rem;
+            font-size: 1.2rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
+            width: 100%; /* Full width on mobile */
+            max-width: 350px;
+            touch-action: manipulation; /* Prevents 300ms tap delay */
+        }
+
+        #speak-btn:active:not(:disabled) {
+            transform: scale(0.96);
+        }
+
+        #speak-btn.recording {
+            background-color: var(--stop-color);
+            box-shadow: 0 4px 15px rgba(239, 68, 68, 0.4);
+            animation: pulse 1.5s infinite;
+        }
+
+        #speak-btn:disabled {
+            background-color: #4b5563;
+            box-shadow: none;
+            cursor: not-allowed;
+            opacity: 0.7;
+            animation: none;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Modal Styles Optimized for Mobile */
+        #settings-modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: var(--modal-bg);
+            z-index: 1000;
+            justify-content: center;
+            align-items: flex-end; /* Pop from bottom on mobile */
+            padding: 0;
+        }
+
+        #settings-modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background-color: var(--chat-bg);
+            padding: 2rem 1.5rem calc(2rem + env(safe-area-inset-bottom)) 1.5rem;
+            border-radius: 1.5rem 1.5rem 0 0; /* Rounded top edges */
+            width: 100%;
+            max-width: 500px;
+            border-top: 1px solid #444;
+            box-shadow: 0 -10px 25px rgba(0,0,0,0.5);
+            max-height: 90dvh;
+            overflow-y: auto;
+            animation: slideUpModal 0.3s ease-out;
+        }
+
+        @keyframes slideUpModal {
+            from { transform: translateY(100%); }
+            to { transform: translateY(0); }
+        }
+
+        .modal-content h2 {
+            margin-bottom: 1.5rem;
+            text-align: center;
+            color: var(--text-main);
+            font-size: 1.4rem;
+        }
+
+        .form-group {
+            margin-bottom: 1.2rem;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-size: 0.95rem;
+            color: var(--text-muted);
+        }
+
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 1rem;
+            border-radius: 0.75rem;
+            border: 1px solid #444;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-size: 1rem;
+            appearance: none; /* Removes native styling for select */
+        }
+
+        .form-group input:focus, .form-group select:focus {
+            outline: none;
+            border-color: var(--primary-color);
+        }
+
+        .modal-buttons {
+            display: flex;
+            gap: 1rem;
+            margin-top: 2rem;
+        }
+
+        .btn {
+            flex: 1;
+            padding: 1rem;
+            border: none;
+            border-radius: 0.75rem;
+            font-weight: 700;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: background 0.2s;
+            touch-action: manipulation;
+        }
+
+        .btn-save {
+            background-color: var(--primary-color);
+            color: white;
+        }
+
+        .btn-save:active { transform: scale(0.96); }
+
+        .btn-cancel {
+            background-color: #333;
+            color: var(--text-main);
+        }
+
+        .btn-cancel:active { transform: scale(0.96); }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <span>AI Voice Assistant</span>
+        <button id="settings-btn" title="Settings">⚙️</button>
+    </header>
+
+    <div id="chat-container">
+        <div class="message-wrapper ai">
+            <div class="message ai" id="welcome-msg">Please configure your API Key in Settings (⚙️) first.</div>
+        </div>
+    </div>
+
+    <div id="controls">
+        <div id="status">Idle</div>
+        <button id="speak-btn">🎤 Speak</button>
+    </div>
+
+    <div id="settings-modal">
+        <div class="modal-content">
+            <h2>Configuration</h2>
+            <div class="form-group">
+                <label for="api-key">OpenRouter API Key</label>
+                <input type="password" id="api-key" placeholder="sk-or-v1-...">
+            </div>
+            <div class="form-group">
+                <label for="model-select">AI Model</label>
+                <select id="model-select">
+                    <option value="openai/gpt-4o-mini">GPT-4o Mini (Fast/Cheap)</option>
+                    <option value="anthropic/claude-3-haiku">Claude 3 Haiku</option>
+                    <option value="google/gemini-2.5-flash">Gemini 2.5 Flash</option>
+                    <option value="meta-llama/llama-3.1-8b-instruct">Llama 3.1 8B</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="lang-select">Speech Language</label>
+                <select id="lang-select">
+                    <option value="hi-IN">Hindi (हिंदी) - Best for Devanagari</option>
+                    <option value="en-IN">Hinglish / English (India)</option>
+                    <option value="en-US">English (US)</option>
+                </select>
+            </div>
+            <div class="modal-buttons">
+                <button class="btn btn-cancel" id="close-settings">Cancel</button>
+                <button class="btn btn-save" id="save-settings">Save Config</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = "https://openrouter.ai/api/v1/chat/completions";
+        
+        const SYSTEM_PROMPT = "You are a helpful, intelligent, and highly capable AI assistant. Provide complete, detailed, and comprehensive answers based on whatever the user requests. Adjust the length of your response to match what the user is asking for. IMPORTANT: If the user speaks or asks in Hindi, reply entirely in Hindi (Devanagari script). If they speak in Hinglish, reply in Hinglish. If they speak in English, reply in English. Format your responses nicely with line breaks if needed.";
+
+        const chatContainer = document.getElementById('chat-container');
+        const speakBtn = document.getElementById('speak-btn');
+        const statusEl = document.getElementById('status');
+        const welcomeMsg = document.getElementById('welcome-msg');
+        
+        const settingsModal = document.getElementById('settings-modal');
+        const settingsBtn = document.getElementById('settings-btn');
+        const closeSettingsBtn = document.getElementById('close-settings');
+        const saveSettingsBtn = document.getElementById('save-settings');
+        const apiKeyInput = document.getElementById('api-key');
+        const modelSelect = document.getElementById('model-select');
+        const langSelect = document.getElementById('lang-select');
+
+        let conversationHistory = [{ role: "system", content: SYSTEM_PROMPT }];
+        let activeUserMessageDiv = null;
+        let apiKey = localStorage.getItem('or_api_key') || "";
+        let selectedModel = localStorage.getItem('or_model') || "openai/gpt-4o-mini";
+        let selectedLang = localStorage.getItem('or_lang') || "hi-IN";
+
+        let recognition = null;
+        let isListening = false;
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+        if (apiKey) {
+            welcomeMsg.textContent = "Ready! Tap mic, speak your full command, then tap 'Done'.\nCommands:\n• 'चैट क्लियर करो'\n• 'टाइम क्या है'\n• 'सेटिंग्स खोलो'";
+        } else {
+            settingsModal.classList.add('active');
+        }
+
+        settingsBtn.addEventListener('click', () => {
+            apiKeyInput.value = apiKey;
+            modelSelect.value = selectedModel;
+            langSelect.value = selectedLang;
+            settingsModal.classList.add('active');
+        });
+
+        closeSettingsBtn.addEventListener('click', () => {
+            settingsModal.classList.remove('active');
+        });
+
+        saveSettingsBtn.addEventListener('click', () => {
+            const newKey = apiKeyInput.value.trim();
+            
+            if (!newKey) {
+                alert("API Key is required!");
+                return;
+            }
+
+            apiKey = newKey;
+            selectedModel = modelSelect.value;
+            selectedLang = langSelect.value;
+            
+            localStorage.setItem('or_api_key', apiKey);
+            localStorage.setItem('or_model', selectedModel);
+            localStorage.setItem('or_lang', selectedLang);
+            
+            initSpeechRecognition();
+
+            settingsModal.classList.remove('active');
+            welcomeMsg.textContent = `Setup complete. Language: ${selectedLang}. You can speak now.`;
+        });
+
+        function analyzeIntent(text) {
+            const lowerText = text.toLowerCase().trim();
+            
+            const hasClearWord = /clear|delete|erase|reset|saaf|hatao|mita|साफ़|साफ|हटाओ|मिटा|डिलीट|क्लियर/i.test(lowerText);
+            const hasChatWord = /chat|history|message|baat|sab|चैट|हिस्ट्री|मैसेज|संदेश|सब/i.test(lowerText);
+            
+            if ((hasClearWord && hasChatWord) || lowerText.includes('shuru se') || lowerText.includes('शुरू से')) {
+                return { action: 'clear_chat' };
+            }
+            
+            const hasSettingWord = /setting|option|config|सेटिंग|विकल्प/i.test(lowerText);
+            const hasOpenWord = /open|show|kholo|dikhao|kholna|खोलो|दिखाओ|खोलना/i.test(lowerText);
+
+            if ((hasSettingWord && hasOpenWord) || lowerText === "settings" || lowerText === "सेटिंग्स") {
+                return { action: 'open_settings' };
+            }
+
+            const hasTimeWord = /time|baj|baje|samay|टाइम|बज|बजे|समय/i.test(lowerText);
+            const hasQueryWord = /what|kya|kitne|tell|क्या|कितने|बताओ/i.test(lowerText);
+
+            if (hasTimeWord && hasQueryWord && lowerText.length < 35) { 
+                return { action: 'get_time' };
+            }
+
+            return { action: 'ai_chat' };
+        }
+
+        async function handleNLU(userText) {
+            setStatus('Analyzing...', 'status-nlu');
+            speakBtn.disabled = true;
+            speakBtn.innerHTML = 'Processing...';
+
+            const intent = analyzeIntent(userText);
+
+            setTimeout(() => {
+                switch (intent.action) {
+                    case 'clear_chat':
+                        chatContainer.innerHTML = '';
+                        conversationHistory = [{ role: "system", content: SYSTEM_PROMPT }];
+                        createMessageElement('system', 'Chat history cleared / चैट साफ़ हो गया।');
+                        resetUI();
+                        break;
+                    
+                    case 'open_settings':
+                        apiKeyInput.value = apiKey;
+                        modelSelect.value = selectedModel;
+                        langSelect.value = selectedLang;
+                        settingsModal.classList.add('active');
+                        createMessageElement('system', 'Opening settings / सेटिंग्स खुल रही है।');
+                        resetUI();
+                        break;
+
+                    case 'get_time':
+                        const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                        createMessageElement('ai', `The current time is / अभी समय है: ${time}`);
+                        resetUI();
+                        break;
+
+                    case 'ai_chat':
+                    default:
+                        processAIResponse(userText);
+                        break;
+                }
+            }, 300);
+        }
+
+        function initSpeechRecognition() {
+            if (!SpeechRecognition) {
+                showError("Voice input not supported in this browser.");
+                speakBtn.disabled = true;
+                statusEl.innerText = "Browser Unsupported";
+                return;
+            }
+
+            recognition = new SpeechRecognition();
+            recognition.continuous = true; 
+            recognition.interimResults = true;
+            recognition.lang = selectedLang;
+
+            let finalTranscript = '';
+
+            recognition.onstart = () => {
+                if (!apiKey) {
+                    recognition.stop();
+                    settingsModal.classList.add('active');
+                    alert("Please set your API key first.");
+                    return;
+                }
+                isListening = true;
+                finalTranscript = '';
+                setStatus('Listening... (Tap Done)', 'status-listening');
+                
+                speakBtn.innerHTML = '⏹️ Done';
+                speakBtn.classList.add('recording');
+                speakBtn.disabled = false; 
+                
+                activeUserMessageDiv = createMessageElement('user', '');
+            };
+
+            recognition.onresult = (event) => {
+                let interimTranscript = '';
+                finalTranscript = ''; 
+                for (let i = 0; i < event.results.length; ++i) {
+                    if (event.results[i].isFinal) {
+                        finalTranscript += event.results[i][0].transcript;
+                    } else {
+                        interimTranscript += event.results[i][0].transcript;
+                    }
+                }
+                
+                if (activeUserMessageDiv) {
+                    activeUserMessageDiv.innerHTML = formatText(finalTranscript) + 
+                        `<span class="interim-text">${formatText(interimTranscript)}</span>`;
+                    scrollToBottom();
+                }
+            };
+
+            recognition.onerror = (event) => {
+                if (event.error === 'aborted' && !apiKey) return;
+                
+                // On mobile, screen locking or app switching can throw errors. Handled gracefully.
+                if (event.error === 'not-allowed') {
+                    showError("Microphone permission denied.");
+                } else if (event.error !== 'no-speech') {
+                    showError(`Mic error: ${event.error}`);
+                }
+                
+                if (event.error !== 'no-speech') {
+                    resetUI();
+                    if (activeUserMessageDiv && !finalTranscript) {
+                        activeUserMessageDiv.parentElement.remove();
+                        activeUserMessageDiv = null;
+                    }
+                }
+            };
+
+            recognition.onend = () => {
+                isListening = false;
+                speakBtn.classList.remove('recording');
+                speakBtn.disabled = true; 
+                speakBtn.innerHTML = 'Processing...';
+                
+                if (!apiKey) { resetUI(); return; }
+                
+                if (activeUserMessageDiv) {
+                    activeUserMessageDiv.innerHTML = formatText(finalTranscript);
+                }
+
+                if (finalTranscript.trim().length > 0) {
+                    handleNLU(finalTranscript.trim());
+                } else {
+                    if (activeUserMessageDiv) activeUserMessageDiv.parentElement.remove();
+                    resetUI();
+                }
+            };
+        }
+
+        initSpeechRecognition();
+
+        speakBtn.addEventListener('click', (e) => {
+            e.preventDefault(); // Prevents double firing on some mobile touch interactions
+            if (!recognition) return;
+
+            if (isListening) {
+                recognition.stop(); 
+            } else {
+                try {
+                    recognition.lang = selectedLang;
+                    recognition.start();
+                } catch (err) {
+                    console.error("Start error", err);
+                }
+            }
+        });
+
+        async function processAIResponse(userText) {
+            setStatus('Thinking...', 'status-processing');
+            conversationHistory.push({ role: "user", content: userText });
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${apiKey}`,
+                        'Content-Type': 'application/json',
+                        'HTTP-Referer': window.location.href,
+                        'X-Title': 'Mobile Voice AI Chat'
+                    },
+                    body: JSON.stringify({
+                        model: selectedModel,
+                        messages: conversationHistory
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API Error: ${response.status}`);
+                }
+
+                const data = await response.json();
+                
+                if (!data.choices || data.choices.length === 0) throw new Error("Invalid response");
+
+                const aiResponseText = data.choices[0].message.content;
+                
+                conversationHistory.push({ role: "assistant", content: aiResponseText });
+                createMessageElement('ai', aiResponseText);
+
+            } catch (error) {
+                console.error(error);
+                showError("Failed to get response. Check network/API key.");
+                conversationHistory.pop(); 
+            } finally {
+                resetUI();
+            }
+        }
+
+        function createMessageElement(role, text) {
+            const wrapper = document.createElement('div');
+            wrapper.className = `message-wrapper ${role}`;
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `message ${role}`;
+            msgDiv.textContent = text;
+            wrapper.appendChild(msgDiv);
+            chatContainer.appendChild(wrapper);
+            scrollToBottom();
+            return msgDiv;
+        }
+
+        function showError(msg) {
+            createMessageElement('error', msg);
+        }
+
+        function setStatus(text, className = '') {
+            statusEl.textContent = text;
+            statusEl.className = className;
+        }
+
+        function resetUI() {
+            isListening = false;
+            setStatus('Idle');
+            speakBtn.disabled = false;
+            speakBtn.classList.remove('recording');
+            speakBtn.innerHTML = '🎤 Speak';
+            activeUserMessageDiv = null;
+        }
+
+        function scrollToBottom() {
+            // Slight delay ensures the DOM has updated before scrolling
+            setTimeout(() => {
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+            }, 50);
+        }
+
+        function formatText(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>
